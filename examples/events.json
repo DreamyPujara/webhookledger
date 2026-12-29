@@ -1,0 +1,6 @@
+[
+  {"id":"evt_100", "payload":{"type":"payment.created", "amount":1200, "currency":"USD"}},
+  {"id":"evt_100", "payload":{"currency":"USD", "amount":1200, "type":"payment.created"}},
+  {"id":"evt_101", "payload":{"type":"payment.created", "amount":500, "currency":"USD"}},
+  {"id":"evt_100", "payload":{"type":"payment.created", "amount":1300, "currency":"USD"}}
+]
