@@ -16,10 +16,11 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   replay_count INTEGER NOT NULL DEFAULT 0
 );
 """
+MAX_EVENT_ID_LENGTH = 200
 
 
 def canonical_payload(payload):
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
 def payload_hash(payload):
@@ -34,11 +35,27 @@ def connect(db_path):
     return conn
 
 
-def record_event(conn, event):
+def validate_event(event, index=None):
+    where = f"event {index}" if index is not None else "event"
+    if not isinstance(event, dict):
+        raise ValueError(f"{where} must be a JSON object")
     event_id = event.get("id")
-    if not isinstance(event_id, str) or not event_id:
-        raise ValueError("each event needs a non-empty string 'id'")
-    payload = event.get("payload")
+    if not isinstance(event_id, str) or not event_id.strip():
+        raise ValueError(f"{where} needs a non-empty string 'id'")
+    if len(event_id) > MAX_EVENT_ID_LENGTH:
+        raise ValueError(f"{where} 'id' is too long; max {MAX_EVENT_ID_LENGTH} characters")
+    if "payload" not in event:
+        raise ValueError(f"{where} needs a 'payload' field")
+    try:
+        canonical_payload(event["payload"])
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{where} payload must be finite JSON data: {exc}") from exc
+
+
+def record_event(conn, event):
+    validate_event(event)
+    event_id = event["id"]
+    payload = event["payload"]
     h = payload_hash(payload)
     body = canonical_payload(payload)
     with conn:
@@ -62,20 +79,26 @@ def record_event(conn, event):
 
 
 def load_events(path):
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"events file is not valid JSON: {exc.msg} at line {exc.lineno} column {exc.colno}") from exc
     if not isinstance(data, list):
         raise ValueError("events file must be a JSON list")
+    for index, event in enumerate(data):
+        validate_event(event, index)
     return data
 
 
 def process(db_path, events_path):
     counts = {"accepted": 0, "replayed": 0, "conflict": 0}
     lines = []
+    events = load_events(events_path)
     with connect(db_path) as conn:
-        for event in load_events(events_path):
+        for event in events:
             status, replays = record_event(conn, event)
             counts[status] += 1
-            lines.append({"id": event.get("id"), "status": status, "replay_count": replays})
+            lines.append({"id": event["id"], "status": status, "replay_count": replays})
     return counts, lines
 
 
@@ -86,7 +109,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         counts, lines = process(args.db, args.events)
-    except (OSError, json.JSONDecodeError, sqlite3.Error, ValueError) as exc:
+    except (OSError, sqlite3.Error, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     for line in lines:
