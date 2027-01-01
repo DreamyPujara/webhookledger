@@ -102,13 +102,64 @@ def process(db_path, events_path):
     return counts, lines
 
 
+def build_report(events_path, counts, lines):
+    return {
+        "source": str(events_path),
+        "event_count": len(lines),
+        "metrics": counts,
+        "decisions": lines,
+        "assumptions": [
+            "Synthetic events are processed in file order on one local SQLite database.",
+            "Payload equality is based on canonical JSON, so object key order is ignored.",
+        ],
+        "limitations": [
+            "No HTTP server, signature verification, retention policy, or multi-worker load model.",
+            "The report is a demo artifact, not an audit log for production webhooks.",
+        ],
+    }
+
+
+def write_json_report(path, report):
+    Path(path).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def write_markdown_report(path, report):
+    rows = ["| id | status | replay_count |", "| --- | --- | ---: |"]
+    for item in report["decisions"]:
+        rows.append(f"| `{item['id']}` | {item['status']} | {item['replay_count']} |")
+    metrics = report["metrics"]
+    text = "\n".join([
+        "# webhookledger demo report",
+        "",
+        f"Source: `{report['source']}`",
+        "",
+        f"Metrics: accepted={metrics['accepted']}, replayed={metrics['replayed']}, conflict={metrics['conflict']}",
+        "",
+        *rows,
+        "",
+        "## Assumptions and limitations",
+        "",
+        *[f"- {value}" for value in report["assumptions"] + report["limitations"]],
+        "",
+    ])
+    Path(path).write_text(text, encoding="utf-8")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Record synthetic webhooks in a local idempotency ledger.")
     parser.add_argument("events", help="JSON list of {'id': str, 'payload': any} events")
     parser.add_argument("--db", default="webhookledger.sqlite", help="SQLite database path")
+    parser.add_argument("--report-json", help="write a deterministic JSON summary report")
+    parser.add_argument("--report-md", help="write a deterministic Markdown summary report")
     args = parser.parse_args(argv)
     try:
         counts, lines = process(args.db, args.events)
+        if args.report_json or args.report_md:
+            report = build_report(args.events, counts, lines)
+            if args.report_json:
+                write_json_report(args.report_json, report)
+            if args.report_md:
+                write_markdown_report(args.report_md, report)
     except (OSError, sqlite3.Error, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

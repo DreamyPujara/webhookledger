@@ -9,10 +9,10 @@ Webhook providers may retry the same event. A receiver should accept the first p
 ## Demo
 
 ```bash
-python tool.py examples/events.json --db demo.sqlite
+python tool.py examples/events.json --db demo.sqlite --report-json report.json --report-md report.md
 ```
 
-Output is JSON Lines, one decision per event plus final metrics. Exit code is `0` when no conflicts are seen, `1` when any conflict is detected, and `2` for malformed input or storage errors.
+Output is JSON Lines, one decision per event plus final metrics. Exit code is `0` when no conflicts are seen, `1` when any conflict is detected, and `2` for malformed input, report-write errors, or storage errors. Optional reports are deterministic summaries for the same run.
 
 ## Event format
 
@@ -26,7 +26,7 @@ Each event needs a non-blank string `id` of at most 200 characters and an explic
 
 ## Metrics
 
-The final line reports counts for `accepted`, `replayed`, and `conflict`.
+The final line reports counts for `accepted`, `replayed`, and `conflict`. JSON and Markdown reports also include ordered per-event decisions, assumptions, and limitations.
 
 ## Tradeoffs and non-goals
 
