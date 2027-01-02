@@ -123,10 +123,15 @@ def write_json_report(path, report):
     Path(path).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def markdown_table_cell(value):
+    return str(value).replace("\\", "\\\\").replace("`", "\\`").replace("|", "\\|")
+
+
 def write_markdown_report(path, report):
     rows = ["| id | status | replay_count |", "| --- | --- | ---: |"]
     for item in report["decisions"]:
-        rows.append(f"| `{item['id']}` | {item['status']} | {item['replay_count']} |")
+        event_id = markdown_table_cell(item["id"])
+        rows.append(f"| `{event_id}` | {item['status']} | {item['replay_count']} |")
     metrics = report["metrics"]
     text = "\n".join([
         "# webhookledger demo report",
